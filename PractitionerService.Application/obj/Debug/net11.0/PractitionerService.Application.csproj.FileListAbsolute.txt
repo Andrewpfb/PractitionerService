@@ -1,0 +1,15 @@
+D:\Learn\c#\PractitionerService\PractitionerService.Application\bin\Debug\net11.0\PractitionerService.Application.deps.json
+D:\Learn\c#\PractitionerService\PractitionerService.Application\bin\Debug\net11.0\PractitionerService.Application.dll
+D:\Learn\c#\PractitionerService\PractitionerService.Application\bin\Debug\net11.0\PractitionerService.Application.pdb
+D:\Learn\c#\PractitionerService\PractitionerService.Application\bin\Debug\net11.0\PractitionerService.Domain.dll
+D:\Learn\c#\PractitionerService\PractitionerService.Application\bin\Debug\net11.0\PractitionerService.Domain.pdb
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\PractitionerService.Application.csproj.AssemblyReference.cache
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\PractitionerService.Application.GeneratedMSBuildEditorConfig.editorconfig
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\PractitionerService.Application.AssemblyInfoInputs.cache
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\PractitionerService.Application.AssemblyInfo.cs
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\PractitionerService.Application.csproj.CoreCompileInputs.cache
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\Practiti.D2B68EED.Up2Date
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\PractitionerService.Application.dll
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\refint\PractitionerService.Application.dll
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\PractitionerService.Application.pdb
+D:\Learn\c#\PractitionerService\PractitionerService.Application\obj\Debug\net11.0\ref\PractitionerService.Application.dll

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="PractitionerService.Api/PractitionerService.Api.csproj" />
+  <Project Path="PractitionerService.Application/PractitionerService.Application.csproj" />
+  <Project Path="PractitionerService.Domain/PractitionerService.Domain.csproj" />
+  <Project Path="PractitionerService.Infrastructure/PractitionerService.Infrastructure.csproj" />
+</Solution>
