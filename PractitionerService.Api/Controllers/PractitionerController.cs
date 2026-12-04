@@ -25,6 +25,7 @@ public class PractitionerController(IPractitionerService practitionerService) : 
     [HttpGet]
     [Produces("application/fhir+json", "application/json")]
     public async Task<IActionResult> Search(
+        [FromQuery] string? name,
         [FromQuery] string? speciality,
         [FromQuery] string? placeOfWork,
         [FromQuery] bool? isActive,
@@ -33,7 +34,7 @@ public class PractitionerController(IPractitionerService practitionerService) : 
         CancellationToken ct = default)
     {
         var baseUrl = $"{Request.Scheme}://{Request.Host}/fhir/Practitioner";
-        var bundle = await practitionerService.SearchAsync(speciality, placeOfWork, isActive, page, pageSize, baseUrl, ct);
+        var bundle = await practitionerService.SearchAsync(name, speciality, placeOfWork, isActive, page, pageSize, baseUrl, ct);
 
         return Ok(bundle);
     }

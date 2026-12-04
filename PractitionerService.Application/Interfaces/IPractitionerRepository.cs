@@ -6,6 +6,7 @@ public interface IPractitionerRepository
 {
     Task<Practitioner?> GetByIdAsync(Guid id, bool trackChanges = false, CancellationToken ct = default);
     Task<(IReadOnlyList<Practitioner> Items, int TotalCount)> SearchAsync(
+        string? name,
         string? speciality,
         string? placeOfWork,
         bool? isActive,

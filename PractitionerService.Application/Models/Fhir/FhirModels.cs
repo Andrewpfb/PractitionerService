@@ -6,7 +6,7 @@ namespace PractitionerService.Application.Models.Fhir;
 public sealed record FhirPractitioner
 {
     [JsonPropertyName("resourceType")]
-    public static string ResourceType => "Practitioner";
+    public string ResourceType => "Practitioner";
 
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
@@ -14,7 +14,7 @@ public sealed record FhirPractitioner
     [JsonPropertyName("meta")]
     public FhirMeta Meta { get; set; } = new();
 
-    [JsonPropertyName("Active")]
+    [JsonPropertyName("active")]
     public bool Active { get; set; }
 
     [JsonPropertyName("name")]
@@ -40,7 +40,9 @@ public sealed record FhirPractitioner
         },
         Name =
         [
-            new() {Family = p.LastName, Given = [p.FirstName]}
+            new() {
+                Family = p.LastName,
+                Given = [p.FirstName]}
         ],
         Telecom =
         [
@@ -69,11 +71,11 @@ public sealed record FhirMeta
 public sealed record FhirHumanName
 {
     [JsonPropertyName("use")]
-    public static string Use => "official";
+    public string Use => "official";
     [JsonPropertyName("family")]
     public string Family { get; set; } = string.Empty;
     [JsonPropertyName("given")]
-    public List<string> Given = [];
+    public List<string> Given { get; set; } = [];
 }
 
 public sealed record FhirContactPoint

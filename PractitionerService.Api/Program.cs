@@ -1,15 +1,32 @@
 using Microsoft.EntityFrameworkCore;
+using PractitionerService.Application.Interfaces;
 using PractitionerService.Infrastructure.Data;
+using PractitionerService.Infrastructure.Messaging;
+using PractitionerService.Infrastructure.Repositories;
+using PractitionerService.Infrastructure.Caching;
 
 var builder = WebApplication.CreateBuilder(args);
-
-// Add services to the container.
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services.AddScoped<IPractitionerRepository, PractitionerRepository>();
+builder.Services.AddScoped<IPractitionerService, PractitionerService.Application.Services.PractitionerService>();
+
+builder.Services.Configure<KafkaSettings>(builder.Configuration.GetSection(KafkaSettings.SectionName));
+builder.Services.AddSingleton<KafkaPractitionerProducer>();
+builder.Services.AddHostedService<KafkaPractitionerConsumer>();
+
+builder.Services.AddStackExchangeRedisCache(options =>
+{
+    options.Configuration = builder.Configuration.GetConnectionString("Redis");
+    options.InstanceName = "PractitionerService_";
+});
+
+builder.Services.AddScoped<ICacheService, RedisCacheService>();
 
 var app = builder.Build();
 

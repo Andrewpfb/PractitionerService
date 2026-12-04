@@ -1,0 +1,9 @@
+namespace PractitionerService.Infrastructure.Messaging;
+
+public sealed class KafkaSettings
+{
+    public const string SectionName = "Kafka";
+    public string BootstrapServers { get; set; } = "localhost:9092";
+    public string Topic { get; set; } = "practitioner-import";
+    public string GroupId { get; set; } = "practitioner-service-group";
+}

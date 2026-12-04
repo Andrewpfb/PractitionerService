@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using PractitionerService.Application.DTOs;
 using PractitionerService.Application.Interfaces;
 using PractitionerService.Application.Mappings;
 using PractitionerService.Application.Models.Dto;
@@ -8,14 +9,16 @@ using PractitionerService.Domain.Entities;
 
 namespace PractitionerService.Application.Services;
 
-public class PractitionerService(IPractitionerRepository practitionerRepository) : IPractitionerService
+public class PractitionerService(IPractitionerRepository _practitionerRepository, ICacheService _cacheService) : IPractitionerService
 {
+
+    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
 
     public async Task<(FhirPractitioner Resource, int StatusCode)> CreateAsync(CreatePractitionerRequestDto dto, Guid? idempotencyKey, CancellationToken ct = default)
     {
         if (idempotencyKey.HasValue)
         {
-            var existingRecord = await practitionerRepository.GetIdempotencyRecordAsync(idempotencyKey.Value, ct);
+            var existingRecord = await _practitionerRepository.GetIdempotencyRecordAsync(idempotencyKey.Value, ct);
             if (existingRecord is not null)
             {
                 var cachedResource = JsonSerializer.Deserialize<FhirPractitioner>(existingRecord.ResponseBody)!;
@@ -24,13 +27,13 @@ public class PractitionerService(IPractitionerRepository practitionerRepository)
         }
 
         var entity = dto.ToEntity();
-        await practitionerRepository.AddAsync(entity, ct);
+        await _practitionerRepository.AddAsync(entity, ct);
 
         var fhirResponse = entity.ToFhir();
 
         if (idempotencyKey.HasValue)
         {
-            await practitionerRepository.AddIdempotencyRecordAsync(new IdempotencyRecord()
+            await _practitionerRepository.AddIdempotencyRecordAsync(new IdempotencyRecord()
             {
                 Id = idempotencyKey.Value,
                 RequestPath = "/fhir/practitioner",
@@ -39,13 +42,13 @@ public class PractitionerService(IPractitionerRepository practitionerRepository)
             }, ct);
         }
 
-        await practitionerRepository.SaveChangesAsync(ct);
+        await _practitionerRepository.SaveChangesAsync(ct);
         return (fhirResponse, (int)HttpStatusCode.Created);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
     {
-        var entity = await practitionerRepository.GetByIdAsync(id, true, ct);
+        var entity = await _practitionerRepository.GetByIdAsync(id, true, ct);
         if (entity is null)
         {
             return false;
@@ -55,18 +58,41 @@ public class PractitionerService(IPractitionerRepository practitionerRepository)
         entity.UpdatedAt = DateTime.UtcNow;
         entity.Version++;
 
-        return await practitionerRepository.SaveChangesAsync(ct);
+        if (await _practitionerRepository.SaveChangesAsync(ct))
+        {
+            await _cacheService.RemoveAsync(GetCacheKey(id), ct);
+            return true;
+        }
+        else
+        {
+            return false;
+        }
     }
 
     public async Task<FhirPractitioner?> GetByIdAsync(Guid id, CancellationToken ct = default)
     {
-        var entity = await practitionerRepository.GetByIdAsync(id, false, ct);
-        return entity?.ToFhir();
+        var cacheKey = GetCacheKey(id);
+        var cached = await _cacheService.GetAsync<FhirPractitioner>(cacheKey, ct);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        var entity = await _practitionerRepository.GetByIdAsync(id, false, ct);
+        if (entity is null)
+        {
+            return null;
+        }
+
+        var fhirModel = entity.ToFhir();
+        await _cacheService.SetAsync(cacheKey, fhirModel, CacheTtl, ct);
+
+        return fhirModel;
     }
 
-    public async Task<FhirBundle<FhirPractitioner>> SearchAsync(string? speciality, string? placeOfWork, bool? isActive, int page, int pageSize, string baseUrl, CancellationToken ct = default)
+    public async Task<FhirBundle<FhirPractitioner>> SearchAsync(string? name, string? speciality, string? placeOfWork, bool? isActive, int page, int pageSize, string baseUrl, CancellationToken ct = default)
     {
-        var (items, total) = await practitionerRepository.SearchAsync(speciality, placeOfWork, isActive, page, pageSize, ct);
+        var (items, total) = await _practitionerRepository.SearchAsync(name, speciality, placeOfWork, isActive, page, pageSize, ct);
         return new FhirBundle<FhirPractitioner>
         {
             Total = total,
@@ -80,7 +106,7 @@ public class PractitionerService(IPractitionerRepository practitionerRepository)
 
     public async Task<UpdateResult> UpdateAsync(Guid id, UpdatePractitionerRequestDto dto, int? expectedVersion, CancellationToken ct = default)
     {
-        var entity = await practitionerRepository.GetByIdAsync(id, true, ct);
+        var entity = await _practitionerRepository.GetByIdAsync(id, true, ct);
         if (entity is null)
         {
             return new UpdateResult(UpdateStatus.NotFound);
@@ -93,12 +119,41 @@ public class PractitionerService(IPractitionerRepository practitionerRepository)
 
         entity.UpdateFrom(dto);
 
-        var saved = await practitionerRepository.SaveChangesAsync(ct);
+        var saved = await _practitionerRepository.SaveChangesAsync(ct);
         if (!saved)
         {
             return new UpdateResult(UpdateStatus.ConcurrencyConflict);
         }
 
+        await _cacheService.RemoveAsync(GetCacheKey(id), ct);
         return new UpdateResult(UpdateStatus.Success, entity.ToFhir());
     }
+
+
+    public async Task<bool> ImportFromBrokerEventAsync(PractitionerImportEvent importEvent, CancellationToken ct)
+    {
+        if (await _practitionerRepository.ExistsBySourceEventIdAsync(importEvent.SourceEventId, ct))
+        {
+            return false;
+        }
+
+        var entity = new Practitioner()
+        {
+            Id = Guid.NewGuid(),
+            FirstName = importEvent.FirstName,
+            LastName = importEvent.LastName,
+            Phone = importEvent.Phone,
+            Speciality = importEvent.Speciality,
+            PlaceOfWork = importEvent.PlaceOfWork,
+            Email = importEvent.Email,
+            IsActive = importEvent.IsActive,
+            SourceEventId = importEvent.SourceEventId
+        };
+
+        await _practitionerRepository.AddAsync(entity, ct);
+
+        return await _practitionerRepository.SaveChangesAsync(ct);
+    }
+
+    private static string GetCacheKey(Guid id) => $"practitioner:{id}";
 }

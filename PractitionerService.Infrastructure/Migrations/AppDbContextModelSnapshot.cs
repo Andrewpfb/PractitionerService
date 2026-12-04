@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
 using PractitionerService.Infrastructure.Data;
 
 #nullable disable
@@ -16,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203123707_InitialCreate";
+    public override string LastMigrationId => "20261204124432_AddFullTextSearch";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -87,6 +88,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<NpgsqlTsVector>("SearchVector")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("tsvector")
+                    .HasComputedColumnSql("to_tsvector('russian', coalesce(\"FirstName\", '') || ' ' || coalesce(\"LastName\", ''))", true);
+
                 b.Property<string>("SourceEventId")
                     .HasColumnType("text");
 
@@ -104,6 +110,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("IsActive");
+
+                var index = b.HasIndex("SearchVector");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "GIN");
 
                 b.HasIndex("SourceEventId")
                     .IsUnique()

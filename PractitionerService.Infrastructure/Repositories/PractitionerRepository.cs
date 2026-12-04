@@ -38,9 +38,14 @@ public class PractitionerRepository(AppDbContext appDbContext) : IPractitionerRe
         }
     }
 
-    public async Task<(IReadOnlyList<Practitioner> Items, int TotalCount)> SearchAsync(string? speciality, string? placeOfWork, bool? isActive, int page, int pageSize, CancellationToken ct = default)
+    public async Task<(IReadOnlyList<Practitioner> Items, int TotalCount)> SearchAsync(string? name, string? speciality, string? placeOfWork, bool? isActive, int page, int pageSize, CancellationToken ct = default)
     {
         var query = appDbContext.Practitioners.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            query = query.Where(p => EF.Property<NpgsqlTypes.NpgsqlTsVector>(p, "SearchVector").Matches(EF.Functions.WebSearchToTsQuery("russian", name)));
+        }
 
         if (!string.IsNullOrWhiteSpace(speciality))
         {
