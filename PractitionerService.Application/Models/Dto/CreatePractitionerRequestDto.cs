@@ -1,32 +1,30 @@
 using System.ComponentModel.DataAnnotations;
 
-
 namespace PractitionerService.Application.Models.Dto;
-
 
 public sealed record CreatePractitionerRequestDto
 {
-    [Required(ErrorMessage = "Укажите имя")]
+    [Required(ErrorMessage = "Name is required")]
     [StringLength(100, MinimumLength = 1)]
     public string FirstName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Укажите фамилию")]
+    [Required(ErrorMessage = "Surname is required")]
     [StringLength(100, MinimumLength = 1)]
     public string LastName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "")]
+    [Required(ErrorMessage = "Phone is required")]
     [Phone]
     public string Phone { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Укажите специальность")]
+    [Required(ErrorMessage = "Speciality is required")]
     [StringLength(150, MinimumLength = 2)]
     public string Speciality { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Укажите место работы")]
+    [Required(ErrorMessage = "Place of work is required")]
     [StringLength(255, MinimumLength = 2)]
     public string PlaceOfWork { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Укажите email")]
+    [Required(ErrorMessage = "Email is required")]
     [EmailAddress]
     public string Email { get; set; } = string.Empty;
 

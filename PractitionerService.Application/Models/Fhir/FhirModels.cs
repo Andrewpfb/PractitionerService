@@ -1,9 +1,7 @@
 using System.Text.Json.Serialization;
 using PractitionerService.Domain.Entities;
 
-
 namespace PractitionerService.Application.Models.Fhir;
-
 
 public sealed record FhirPractitioner
 {
@@ -71,7 +69,7 @@ public sealed record FhirMeta
 public sealed record FhirHumanName
 {
     [JsonPropertyName("use")]
-    public string Use => "official";
+    public static string Use => "official";
     [JsonPropertyName("family")]
     public string Family { get; set; } = string.Empty;
     [JsonPropertyName("given")]

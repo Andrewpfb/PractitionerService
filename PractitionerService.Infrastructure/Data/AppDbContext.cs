@@ -1,14 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using PractitionerService.Domain.Entities;
 
-
 namespace PractitionerService.Infrastructure.Data;
 
-
-public class AppDbContext : DbContext
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
-
     public DbSet<Practitioner> Practitioners => Set<Practitioner>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 

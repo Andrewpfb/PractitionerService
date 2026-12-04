@@ -1,52 +1,25 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using PractitionerService.Application.Mappings;
+using PractitionerService.Application.Interfaces;
 using PractitionerService.Application.Models.Dto;
 using PractitionerService.Application.Models.Fhir;
-using PractitionerService.Domain.Entities;
-using PractitionerService.Infrastructure.Data;
-
 
 namespace PractitionerService.Api.Controllers;
 
-
 [ApiController]
 [Route("fhir/[controller]")]
-public class PractitionerController : ControllerBase
+public class PractitionerController(IPractitionerService practitionerService) : ControllerBase
 {
-    private readonly AppDbContext _db;
-
-    public PractitionerController(AppDbContext db)
-    {
-        _db = db;
-    }
-
     [HttpGet("{id:guid}")]
     [Produces("application/fhir+json", "application/json")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
-        var practitioner = await _db.Practitioners.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct);
-
-        if (practitioner is null)
+        var result = await practitionerService.GetByIdAsync(id, ct);
+        if (result is null)
         {
-            return NotFound(
-                new
-                {
-                    resourceType = "OperationOutcome",
-                    issue = new[]
-                    {
-                        new {
-                                severity = "error",
-                                code = "not-found",
-                                diagnostics = "Practitioner not found"
-                            }
-                    }
-                });
+            return NotFound(CreateOperationOutcome("not-found", "Practitioner not found"));
         }
 
-        Response.Headers.ETag = $"W/\"{practitioner.Version}\"";
-        return Ok(FhirPractitioner.FromEntity(practitioner));
+        return OkWithETag(result);
     }
 
     [HttpGet]
@@ -59,40 +32,8 @@ public class PractitionerController : ControllerBase
         [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
-        var query = _db.Practitioners.AsNoTracking().AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(speciality))
-        {
-            query = query.Where(x => x.Speciality.Contains(speciality, StringComparison.CurrentCultureIgnoreCase));
-        }
-
-        if (!string.IsNullOrWhiteSpace(placeOfWork))
-        {
-            query = query.Where(x => x.PlaceOfWork.Contains(placeOfWork, StringComparison.CurrentCultureIgnoreCase));
-        }
-
-        if (isActive.HasValue)
-        {
-            query = query.Where(x => x.IsActive == isActive.Value);
-        }
-
-        var total = await query.CountAsync(ct);
-        var items = await query
-        .OrderBy(p => p.LastName)
-        .Skip((page - 1) * pageSize)
-        .Take(pageSize)
-        .ToListAsync(ct);
-
         var baseUrl = $"{Request.Scheme}://{Request.Host}/fhir/Practitioner";
-        var bundle = new FhirBundle<FhirPractitioner>
-        {
-            Total = total,
-            Entry = [.. items.Select(p => new FhirBundleEntry<FhirPractitioner>
-            {
-                FullUrl = $"{baseUrl}/{p.Id}",
-                Resource = FhirPractitioner.FromEntity(p)
-            })]
-        };
+        var bundle = await practitionerService.SearchAsync(speciality, placeOfWork, isActive, page, pageSize, baseUrl, ct);
 
         return Ok(bundle);
     }
@@ -101,83 +42,51 @@ public class PractitionerController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreatePractitionerRequestDto createPractitionerRequest,
     [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey, CancellationToken ct)
     {
-        if (idempotencyKey.HasValue)
-        {
-            var existingRecord = await _db.IdempotencyRecords.FindAsync(new object[] { idempotencyKey.Value }, ct);
-            if (existingRecord is not null)
-            {
-                return StatusCode(existingRecord.ResponseStatusCode, JsonSerializer.Deserialize<object>(existingRecord.ResponseBody));
-            }
-        }
+        var (resource, statusCode) = await practitionerService.CreateAsync(createPractitionerRequest, idempotencyKey, ct);
 
-        var entity = createPractitionerRequest.ToEntity();
-        _db.Practitioners.Add(entity);
-
-        var fhirResponse = entity.ToFhir();
-        if (idempotencyKey.HasValue)
-        {
-            _db.IdempotencyRecords.Add(new IdempotencyRecord
-            {
-                Id = idempotencyKey.Value,
-                RequestPath = Request.Path,
-                ResponseStatusCode = StatusCodes.Status201Created,
-                ResponseBody = JsonSerializer.Serialize(fhirResponse)
-            });
-        }
-
-        await _db.SaveChangesAsync(ct);
-
-        Response.Headers.ETag = $"W/\"{entity.Version}\"";
-        return CreatedAtAction(nameof(GetById), new { id = entity.Id }, fhirResponse);
+        Response.Headers.ETag = $"W/\"{resource.Meta.VersionId}\"";
+        return statusCode == StatusCodes.Status201Created
+           ? CreatedAtAction(nameof(GetById), new { id = resource.Id }, resource)
+           : StatusCode(statusCode, resource);
     }
 
     [HttpPut]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdatePractitionerRequestDto updatePractitionerRequest, [FromHeader(Name = "If-Match")] string? ifMatch, CancellationToken ct)
     {
-        var entity = await _db.Practitioners.FirstOrDefaultAsync(p => p.Id == id);
-
-        if (entity is null)
+        int? expectedVersion = null;
+        if (!string.IsNullOrWhiteSpace(ifMatch) && int.TryParse(ifMatch.Replace("W/", "").Trim('"'), out var parsed))
         {
-            return NotFound();
+            expectedVersion = parsed;
         }
 
-        if (!string.IsNullOrWhiteSpace(ifMatch))
-        {
-            var expectedVersion = ifMatch.Replace("W/", "").Trim('"');
-            if (expectedVersion != entity.Version.ToString())
-            {
-                return StatusCode(StatusCodes.Status412PreconditionFailed, "Version mismatch");
-            }
-        }
+        var result = await practitionerService.UpdateAsync(id, updatePractitionerRequest, expectedVersion, ct);
 
-        entity.UpdateFrom(updatePractitionerRequest);
-
-        try
+        return result.Status switch
         {
-            await _db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Conflict("Record was modified by another transaction.");
-        }
-
-        Response.Headers.ETag = $"W/\"{entity.Version}\"";
-        return Ok(FhirPractitioner.FromEntity(entity));
+            UpdateStatus.NotFound => NotFound(CreateOperationOutcome("not-found", "Practitioner not found")),
+            UpdateStatus.PreconditionFailed => StatusCode(StatusCodes.Status412PreconditionFailed, CreateOperationOutcome("conflict", "Version mismatch")),
+            UpdateStatus.ConcurrencyConflict => Conflict(CreateOperationOutcome("conflict", "Record was modified by another transaction")),
+            UpdateStatus.Success => OkWithETag(result.Resource!),
+            _ => StatusCode(500)
+        };
     }
 
     [HttpDelete]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        var entity = await _db.Practitioners.FirstOrDefaultAsync(p => p.Id == id, ct);
-        if (entity is null)
-        {
-            return NotFound();
-        }
-
-        entity.IsDeleted = true;
-        entity.UpdatedAt = DateTime.UtcNow;
-        entity.Version++;
-        await _db.SaveChangesAsync(ct);
-        return NoContent();
+        var deleted = await practitionerService.DeleteAsync(id, ct);
+        return deleted ? NoContent() : NotFound(CreateOperationOutcome("not-found", "Practitioner not found"));
     }
+
+    private OkObjectResult OkWithETag(FhirPractitioner resource)
+    {
+        Response.Headers.ETag = $"W/\"{resource.Meta.VersionId}\"";
+        return Ok(resource);
+    }
+
+    private static object CreateOperationOutcome(string code, string diagnostics) => new
+    {
+        resourceType = "OperationOutcome",
+        issue = new[] { new { severity = "error", code, diagnostics } }
+    };
 }

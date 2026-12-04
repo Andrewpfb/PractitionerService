@@ -2,7 +2,6 @@ using Bogus;
 using Microsoft.EntityFrameworkCore;
 using PractitionerService.Domain.Entities;
 
-
 namespace PractitionerService.Infrastructure.Data;
 
 public static class DbSeeder
