@@ -34,6 +34,7 @@ public class PractitionerController(IPractitionerService practitionerService) : 
         CancellationToken ct = default)
     {
         var baseUrl = $"{Request.Scheme}://{Request.Host}/fhir/Practitioner";
+
         var bundle = await practitionerService.SearchAsync(name, speciality, placeOfWork, isActive, page, pageSize, baseUrl, ct);
 
         return Ok(bundle);
@@ -68,15 +69,22 @@ public class PractitionerController(IPractitionerService practitionerService) : 
             UpdateStatus.PreconditionFailed => StatusCode(StatusCodes.Status412PreconditionFailed, CreateOperationOutcome("conflict", "Version mismatch")),
             UpdateStatus.ConcurrencyConflict => Conflict(CreateOperationOutcome("conflict", "Record was modified by another transaction")),
             UpdateStatus.Success => OkWithETag(result.Resource!),
-            _ => StatusCode(500)
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
         };
     }
 
     [HttpDelete]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        var deleted = await practitionerService.DeleteAsync(id, ct);
-        return deleted ? NoContent() : NotFound(CreateOperationOutcome("not-found", "Practitioner not found"));
+        var deleteStatus = await practitionerService.DeleteAsync(id, ct);
+        return deleteStatus switch
+        {
+            DeleteStatus.Success => NoContent(),
+            DeleteStatus.NotFound => NotFound(CreateOperationOutcome("not-found", "Practitioner not found")),
+            DeleteStatus.ConcurrencyConflict => Conflict(CreateOperationOutcome("conflict", "Record was modified by another transaction")),
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+
     }
 
     private OkObjectResult OkWithETag(FhirPractitioner resource)

@@ -1,16 +1,16 @@
-using System.Linq.Expressions;
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Confluent.Kafka;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using PractitionerService.Application.DTOs;
+using PractitionerService.Application.Models.Dto;
 using PractitionerService.Application.Interfaces;
 
 namespace PractitionerService.Infrastructure.Messaging;
 
-public class KafkaPractitionerConsumer(IOptions<KafkaSettings> settings, IServiceScopeFactory serviceScopeFactory, ILogger<KafkaPractitionerConsumer> logger) : BackgroundService
+public class KafkaPractitionerConsumer(KafkaPractitionerProducer _producer, IOptions<KafkaSettings> _settings, IServiceScopeFactory _serviceScopeFactory, ILogger<KafkaPractitionerConsumer> _logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -18,16 +18,17 @@ public class KafkaPractitionerConsumer(IOptions<KafkaSettings> settings, IServic
 
         var config = new ConsumerConfig()
         {
-            BootstrapServers = settings.Value.BootstrapServers,
-            GroupId = settings.Value.GroupId,
+            BootstrapServers = _settings.Value.BootstrapServers,
+            GroupId = _settings.Value.GroupId,
             AutoOffsetReset = AutoOffsetReset.Earliest,
-            EnableAutoCommit = false
+            EnableAutoCommit = false,
+            AllowAutoCreateTopics = true
         };
 
         using var consumer = new ConsumerBuilder<Ignore, string>(config).Build();
-        consumer.Subscribe(settings.Value.Topic);
+        consumer.Subscribe(_settings.Value.Topic);
 
-        logger.LogInformation($"Kafka consumer subscribed to Topic '{settings.Value.Topic}'");
+        _logger.LogInformation("Kafka consumer subscribed to Topic '{Topic}'", _settings.Value.Topic);
 
         var jsonSerializeOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
 
@@ -40,29 +41,48 @@ public class KafkaPractitionerConsumer(IOptions<KafkaSettings> settings, IServic
                 {
                     continue;
                 }
-                var importEvent = JsonSerializer.Deserialize<PractitionerImportEvent>(
-                    consumeResult.Message.Value,
-                    jsonSerializeOptions
-                );
 
-                if (importEvent is null || string.IsNullOrWhiteSpace(importEvent.SourceEventId))
+                PractitionerImportEventDto? importEvent = null;
+                string rawMessage = consumeResult.Message.Value;
+
+                try
                 {
-                    logger.LogWarning("Invalid message format, skipping offset {Offset}", consumeResult.Offset);
+                    importEvent = JsonSerializer.Deserialize<PractitionerImportEventDto>(
+                        consumeResult.Message.Value,
+                        jsonSerializeOptions
+                    );
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Malformed JSON at offset {Offset}. Routing to DLQ.", consumeResult.Offset);
+
+                    await _producer.PublishToDlqAsync(rawMessage, $"Malformed JSON: {ex.Message}", consumeResult.Topic, consumeResult.Offset, stoppingToken);
                     consumer.Commit(consumeResult);
                     continue;
                 }
 
-                await using var scope = serviceScopeFactory.CreateAsyncScope();
+                var validationResults = new List<ValidationResult>();
+                if (importEvent is null || !await Validator.TryValidateObjectAsync(importEvent, new ValidationContext(importEvent), validationResults, true, stoppingToken))
+                {
+                    var errors = importEvent is null ? "Null payload" : string.Join("; ", validationResults.Select(r => r.ErrorMessage));
+                    _logger.LogWarning("Invalid Kafka message at offset {Offset}: {Errors}. Skipping.", consumeResult.Offset, errors);
+
+                    await _producer.PublishToDlqAsync(rawMessage, $"Validation failed: {errors}", consumeResult.Topic, consumeResult.Offset, stoppingToken);
+                    consumer.Commit(consumeResult);
+                    continue;
+                }
+
+                await using var scope = _serviceScopeFactory.CreateAsyncScope();
                 var service = scope.ServiceProvider.GetRequiredService<IPractitionerService>();
 
                 var created = await service.ImportFromBrokerEventAsync(importEvent, stoppingToken);
                 if (created)
                 {
-                    logger.LogInformation($"Imported practitioner from event {importEvent.SourceEventId}");
+                    _logger.LogInformation("Imported practitioner from event {event}", importEvent.SourceEventId);
                 }
                 else
                 {
-                    logger.LogInformation("Duplicate event {EventId} skipped (idempotency)", importEvent.SourceEventId);
+                    _logger.LogInformation("Duplicate event {EventId} skipped (idempotency)", importEvent.SourceEventId);
                 }
 
                 consumer.Commit(consumeResult);
@@ -73,12 +93,12 @@ public class KafkaPractitionerConsumer(IOptions<KafkaSettings> settings, IServic
             }
             catch (ConsumeException ex)
             {
-                logger.LogError(ex, $"Kafka consume error:{ex.Error.Reason}");
+                _logger.LogError(ex, "Kafka consume error:{errorReason}", ex.Error.Reason);
                 await Task.Delay(2000, stoppingToken);
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Error while processing Kafka message");
+                _logger.LogError(ex, "Error while processing Kafka message");
                 await Task.Delay(1000, stoppingToken);
             }
         }

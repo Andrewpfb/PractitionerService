@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using PractitionerService.Application.DTOs;
+using Microsoft.Extensions.Logging;
 using PractitionerService.Application.Interfaces;
 using PractitionerService.Application.Mappings;
 using PractitionerService.Application.Models.Dto;
@@ -9,11 +9,8 @@ using PractitionerService.Domain.Entities;
 
 namespace PractitionerService.Application.Services;
 
-public class PractitionerService(IPractitionerRepository _practitionerRepository, ICacheService _cacheService) : IPractitionerService
+public class PractitionerService(IPractitionerRepository _practitionerRepository, ICacheService _cacheService, ILogger<PractitionerService> _logger) : IPractitionerService
 {
-
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
-
     public async Task<(FhirPractitioner Resource, int StatusCode)> CreateAsync(CreatePractitionerRequestDto dto, Guid? idempotencyKey, CancellationToken ct = default)
     {
         if (idempotencyKey.HasValue)
@@ -21,6 +18,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
             var existingRecord = await _practitionerRepository.GetIdempotencyRecordAsync(idempotencyKey.Value, ct);
             if (existingRecord is not null)
             {
+                _logger.LogInformation("Idempotent replay for key {IdempotencyKey}", idempotencyKey);
                 var cachedResource = JsonSerializer.Deserialize<FhirPractitioner>(existingRecord.ResponseBody)!;
                 return (cachedResource, existingRecord.ResponseStatusCode);
             }
@@ -43,15 +41,17 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
         }
 
         await _practitionerRepository.SaveChangesAsync(ct);
+        _logger.LogInformation("Created practitioner {PractitionerId} ({Speciality})", entity.Id, entity.Speciality);
+
         return (fhirResponse, (int)HttpStatusCode.Created);
     }
 
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
+    public async Task<DeleteStatus> DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var entity = await _practitionerRepository.GetByIdAsync(id, true, ct);
         if (entity is null)
         {
-            return false;
+            return DeleteStatus.NotFound;
         }
 
         entity.IsDeleted = true;
@@ -60,12 +60,13 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
 
         if (await _practitionerRepository.SaveChangesAsync(ct))
         {
+            _logger.LogInformation("Soft-deleted practitioner {PractitionerId}", id);
             await _cacheService.RemoveAsync(GetCacheKey(id), ct);
-            return true;
+            return DeleteStatus.Success;
         }
         else
         {
-            return false;
+            return DeleteStatus.ConcurrencyConflict;
         }
     }
 
@@ -85,7 +86,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
         }
 
         var fhirModel = entity.ToFhir();
-        await _cacheService.SetAsync(cacheKey, fhirModel, CacheTtl, ct);
+        await _cacheService.SetAsync(cacheKey, fhirModel, ct: ct);
 
         return fhirModel;
     }
@@ -114,6 +115,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
 
         if (expectedVersion.HasValue && entity.Version != expectedVersion.Value)
         {
+            _logger.LogWarning("Optimistic concurrency mismatch for practitioner {PractitionerId}. Expected {Expected}, actual {Actual}", id, expectedVersion, entity.Version);
             return new UpdateResult(UpdateStatus.PreconditionFailed);
         }
 
@@ -125,12 +127,13 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
             return new UpdateResult(UpdateStatus.ConcurrencyConflict);
         }
 
+        _logger.LogInformation("Updated practitioner {PractitionerId} to version {Version}", entity.Id, entity.Version);
         await _cacheService.RemoveAsync(GetCacheKey(id), ct);
         return new UpdateResult(UpdateStatus.Success, entity.ToFhir());
     }
 
 
-    public async Task<bool> ImportFromBrokerEventAsync(PractitionerImportEvent importEvent, CancellationToken ct)
+    public async Task<bool> ImportFromBrokerEventAsync(PractitionerImportEventDto importEvent, CancellationToken ct)
     {
         if (await _practitionerRepository.ExistsBySourceEventIdAsync(importEvent.SourceEventId, ct))
         {

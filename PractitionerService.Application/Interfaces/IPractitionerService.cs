@@ -1,4 +1,3 @@
-using PractitionerService.Application.DTOs;
 using PractitionerService.Application.Models.Dto;
 using PractitionerService.Application.Models.Fhir;
 
@@ -14,11 +13,13 @@ public interface IPractitionerService
         CreatePractitionerRequestDto dto, Guid? idempotencyKey, CancellationToken ct = default);
     Task<UpdateResult> UpdateAsync(
         Guid id, UpdatePractitionerRequestDto dto, int? expectedVersion, CancellationToken ct = default);
-    Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
+    Task<DeleteStatus> DeleteAsync(Guid id, CancellationToken ct = default);
 
-    Task<bool> ImportFromBrokerEventAsync(PractitionerImportEvent importEvent, CancellationToken ct);
+    Task<bool> ImportFromBrokerEventAsync(PractitionerImportEventDto importEvent, CancellationToken ct);
 }
 
 public enum UpdateStatus { Success, NotFound, PreconditionFailed, ConcurrencyConflict }
+
+public enum DeleteStatus { Success, NotFound, ConcurrencyConflict }
 
 public sealed record UpdateResult(UpdateStatus Status, FhirPractitioner? Resource = null);

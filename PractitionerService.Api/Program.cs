@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PractitionerService.Api.Middleware;
 using PractitionerService.Application.Interfaces;
 using PractitionerService.Infrastructure.Data;
 using PractitionerService.Infrastructure.Messaging;
@@ -6,6 +7,8 @@ using PractitionerService.Infrastructure.Repositories;
 using PractitionerService.Infrastructure.Caching;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();

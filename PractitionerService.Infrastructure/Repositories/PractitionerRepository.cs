@@ -44,17 +44,19 @@ public class PractitionerRepository(AppDbContext appDbContext) : IPractitionerRe
 
         if (!string.IsNullOrWhiteSpace(name))
         {
-            query = query.Where(p => EF.Property<NpgsqlTypes.NpgsqlTsVector>(p, "SearchVector").Matches(EF.Functions.WebSearchToTsQuery("russian", name)));
+            var prefixQuery = string.Join(" & ", name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(word => $"{word}:*"));
+
+            query = query.Where(p => EF.Property<NpgsqlTypes.NpgsqlTsVector>(p, "SearchVector").Matches(EF.Functions.ToTsQuery("russian", prefixQuery)));
         }
 
         if (!string.IsNullOrWhiteSpace(speciality))
         {
-            query = query.Where(p => p.Speciality.Contains(speciality, StringComparison.InvariantCultureIgnoreCase));
+            query = query.Where(p => EF.Functions.ILike(p.Speciality, $"%{speciality}%"));
         }
 
         if (!string.IsNullOrWhiteSpace(placeOfWork))
         {
-            query = query.Where(p => p.PlaceOfWork.Contains(placeOfWork, StringComparison.InvariantCultureIgnoreCase));
+            query = query.Where(p => EF.Functions.ILike(p.Speciality, $"%{speciality}%"));
         }
 
         if (isActive.HasValue)
