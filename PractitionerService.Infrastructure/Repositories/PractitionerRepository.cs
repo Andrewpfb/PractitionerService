@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using PractitionerService.Application.Interfaces;
 using PractitionerService.Domain.Entities;
 using PractitionerService.Infrastructure.Data;
@@ -36,6 +37,10 @@ public class PractitionerRepository(AppDbContext appDbContext) : IPractitionerRe
         {
             return false;
         }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return false;
+        }
     }
 
     public async Task<(IReadOnlyList<Practitioner> Items, int TotalCount)> SearchAsync(string? name, string? speciality, string? placeOfWork, bool? isActive, int page, int pageSize, CancellationToken ct = default)
@@ -56,7 +61,7 @@ public class PractitionerRepository(AppDbContext appDbContext) : IPractitionerRe
 
         if (!string.IsNullOrWhiteSpace(placeOfWork))
         {
-            query = query.Where(p => EF.Functions.ILike(p.Speciality, $"%{speciality}%"));
+            query = query.Where(p => EF.Functions.ILike(p.PlaceOfWork, $"%{placeOfWork}%"));
         }
 
         if (isActive.HasValue)

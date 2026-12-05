@@ -18,7 +18,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
             var existingRecord = await _practitionerRepository.GetIdempotencyRecordAsync(idempotencyKey.Value, ct);
             if (existingRecord is not null)
             {
-                _logger.LogInformation("Idempotent replay for key {IdempotencyKey}", idempotencyKey);
+                _logger.LogInformation("Record already exists for key {IdempotencyKey}", idempotencyKey);
                 var cachedResource = JsonSerializer.Deserialize<FhirPractitioner>(existingRecord.ResponseBody)!;
                 return (cachedResource, existingRecord.ResponseStatusCode);
             }
@@ -31,7 +31,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
 
         if (idempotencyKey.HasValue)
         {
-            await _practitionerRepository.AddIdempotencyRecordAsync(new IdempotencyRecord()
+            await _practitionerRepository.AddIdempotencyRecordAsync(new IdempotencyRecord
             {
                 Id = idempotencyKey.Value,
                 RequestPath = "/fhir/practitioner",
@@ -40,10 +40,10 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
             }, ct);
         }
 
-        await _practitionerRepository.SaveChangesAsync(ct);
+        var result = await _practitionerRepository.SaveChangesAsync(ct);
         _logger.LogInformation("Created practitioner {PractitionerId} ({Speciality})", entity.Id, entity.Speciality);
 
-        return (fhirResponse, (int)HttpStatusCode.Created);
+        return (fhirResponse, result ? (int)HttpStatusCode.Created : (int)HttpStatusCode.Conflict);
     }
 
     public async Task<DeleteStatus> DeleteAsync(Guid id, CancellationToken ct = default)
@@ -60,7 +60,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
 
         if (await _practitionerRepository.SaveChangesAsync(ct))
         {
-            _logger.LogInformation("Soft-deleted practitioner {PractitionerId}", id);
+            _logger.LogInformation("Deleted practitioner {PractitionerId}", id);
             await _cacheService.RemoveAsync(GetCacheKey(id), ct);
             return DeleteStatus.Success;
         }
@@ -115,7 +115,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
 
         if (expectedVersion.HasValue && entity.Version != expectedVersion.Value)
         {
-            _logger.LogWarning("Optimistic concurrency mismatch for practitioner {PractitionerId}. Expected {Expected}, actual {Actual}", id, expectedVersion, entity.Version);
+            _logger.LogWarning("Version mismatch for practitioner {PractitionerId}. Expected {Expected}, actual {Actual}", id, expectedVersion, entity.Version);
             return new UpdateResult(UpdateStatus.PreconditionFailed);
         }
 
@@ -127,7 +127,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
             return new UpdateResult(UpdateStatus.ConcurrencyConflict);
         }
 
-        _logger.LogInformation("Updated practitioner {PractitionerId} to version {Version}", entity.Id, entity.Version);
+        _logger.LogInformation("Updated practitioner {PractitionerId}. New version: {Version}", entity.Id, entity.Version);
         await _cacheService.RemoveAsync(GetCacheKey(id), ct);
         return new UpdateResult(UpdateStatus.Success, entity.ToFhir());
     }
@@ -140,7 +140,7 @@ public class PractitionerService(IPractitionerRepository _practitionerRepository
             return false;
         }
 
-        var entity = new Practitioner()
+        var entity = new Practitioner
         {
             Id = Guid.NewGuid(),
             FirstName = importEvent.FirstName,

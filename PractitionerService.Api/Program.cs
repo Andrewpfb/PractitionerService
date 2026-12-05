@@ -8,6 +8,7 @@ using PractitionerService.Infrastructure.Caching;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddControllers();
@@ -23,6 +24,7 @@ builder.Services.Configure<KafkaSettings>(builder.Configuration.GetSection(Kafka
 builder.Services.AddSingleton<KafkaPractitionerProducer>();
 builder.Services.AddHostedService<KafkaPractitionerConsumer>();
 
+builder.Services.Configure<CacheSettings>(builder.Configuration.GetSection(CacheSettings.SectionName));
 builder.Services.AddStackExchangeRedisCache(options =>
 {
     options.Configuration = builder.Configuration.GetConnectionString("Redis");
@@ -38,6 +40,8 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await DbSeeder.SeedAsync(db);
 }
+
+app.UseExceptionHandler();
 
 app.UseSwagger();
 app.UseSwaggerUI();

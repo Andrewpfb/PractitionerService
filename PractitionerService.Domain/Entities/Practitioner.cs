@@ -1,6 +1,6 @@
 namespace PractitionerService.Domain.Entities;
 
-public sealed record Practitioner
+public sealed class Practitioner
 {
     public Guid Id { get; set; }
     public string FirstName { get; set; } = string.Empty;

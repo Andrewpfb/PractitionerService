@@ -1,6 +1,6 @@
 namespace PractitionerService.Domain.Entities;
 
-public sealed record IdempotencyRecord
+public sealed class IdempotencyRecord
 {
     public Guid Id { get; set; }
     public string RequestPath { get; set; } = string.Empty;

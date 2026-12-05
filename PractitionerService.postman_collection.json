@@ -1,0 +1,291 @@
+{
+  "info": {
+    "_postman_id": "bc820669-bc77-4bf0-afa1-5d1bd1d60d24",
+    "name": "PractitionerService API",
+    "description": "Postman collection for PractitionerService CRUD operations (HL7 FHIR) and Kafka import test endpoint.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000",
+      "type": "string"
+    },
+    {
+      "key": "practitionerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "etagVersion",
+      "value": "W/\"1\"",
+      "type": "string"
+    },
+    {
+      "key": "idempotencyKey",
+      "value": "11111111-1111-1111-1111-111111111111",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Practitioner (FHIR CRUD)",
+      "item": [
+        {
+          "name": "Create Practitioner",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "    const jsonData = pm.response.json();",
+                  "    if (jsonData.id) {",
+                  "        pm.collectionVariables.set('practitionerId', jsonData.id);",
+                  "    }",
+                  "    const etag = pm.response.headers.get('ETag');",
+                  "    if (etag) {",
+                  "        pm.collectionVariables.set('etagVersion', etag);",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotencyKey}}",
+                "description": "Optional GUID for idempotent creation"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Иван\",\n  \"lastName\": \"Иванов\",\n  \"phone\": \"+375291234567\",\n  \"speciality\": \"Терапевт\",\n  \"placeOfWork\": \"Городская больница №1\",\n  \"email\": \"ivan.ivanov@example.com\",\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/fhir/Practitioner",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "fhir",
+                "Practitioner"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Practitioner By Id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const etag = pm.response.headers.get('ETag');",
+                  "if (etag) {",
+                  "    pm.collectionVariables.set('etagVersion', etag);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/fhir/Practitioner/{{practitionerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "fhir",
+                "Practitioner",
+                "{{practitionerId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Search Practitioners",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/fhir/Practitioner?name=Иванов&speciality=Терапевт&placeOfWork=Больница&isActive=true&page=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "fhir",
+                "Practitioner"
+              ],
+              "query": [
+                {
+                  "key": "name",
+                  "value": "Иванов",
+                  "disabled": false
+                },
+                {
+                  "key": "speciality",
+                  "value": "Терапевт",
+                  "disabled": false
+                },
+                {
+                  "key": "placeOfWork",
+                  "value": "Больница",
+                  "disabled": false
+                },
+                {
+                  "key": "isActive",
+                  "value": "true",
+                  "disabled": false
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Practitioner",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const etag = pm.response.headers.get('ETag');",
+                  "if (etag) {",
+                  "    pm.collectionVariables.set('etagVersion', etag);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              },
+              {
+                "key": "If-Match",
+                "value": "{{etagVersion}}",
+                "description": "Optional ETag version for optimistic concurrency"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Иван\",\n  \"lastName\": \"Иванов\",\n  \"phone\": \"+375291234567\",\n  \"speciality\": \"Кардиолог\",\n  \"placeOfWork\": \"Городская больница №1\",\n  \"email\": \"ivan.ivanov@example.com\",\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/fhir/Practitioner/{{practitionerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "fhir",
+                "Practitioner",
+                "{{practitionerId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Practitioner",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/fhir+json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/fhir/Practitioner/{{practitionerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "fhir",
+                "Practitioner",
+                "{{practitionerId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Kafka Import",
+      "item": [
+        {
+          "name": "Publish Practitioner Import Event",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceEventId\": \"evt-1001\",\n  \"firstName\": \"Анна\",\n  \"lastName\": \"Смирнова\",\n  \"phone\": \"+375297654321\",\n  \"speciality\": \"Хирург\",\n  \"placeOfWork\": \"Медицинский центр \\\"Рассвет\\\"\",\n  \"email\": \"anna.smirnova@example.com\",\n  \"isActive\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/kafka",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kafka"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

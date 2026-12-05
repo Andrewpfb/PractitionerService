@@ -9,6 +9,8 @@ namespace PractitionerService.Api.Controllers;
 [Route("fhir/[controller]")]
 public class PractitionerController(IPractitionerService practitionerService) : ControllerBase
 {
+    private const int MaxPageSize = 100;
+
     [HttpGet("{id:guid}")]
     [Produces("application/fhir+json", "application/json")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
@@ -33,6 +35,16 @@ public class PractitionerController(IPractitionerService practitionerService) : 
         [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
+        if (page < 1)
+        {
+            return BadRequest(CreateOperationOutcome("invalid", "Parameter 'page' must be greater than or equal to 1"));
+        }
+
+        if (pageSize < 1 || pageSize > MaxPageSize)
+        {
+            return BadRequest(CreateOperationOutcome("invalid", $"Parameter 'pageSize' must be between 1 and {MaxPageSize}"));
+        }
+
         var baseUrl = $"{Request.Scheme}://{Request.Host}/fhir/Practitioner";
 
         var bundle = await practitionerService.SearchAsync(name, speciality, placeOfWork, isActive, page, pageSize, baseUrl, ct);
@@ -52,7 +64,7 @@ public class PractitionerController(IPractitionerService practitionerService) : 
            : StatusCode(statusCode, resource);
     }
 
-    [HttpPut]
+    [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdatePractitionerRequestDto updatePractitionerRequest, [FromHeader(Name = "If-Match")] string? ifMatch, CancellationToken ct)
     {
         int? expectedVersion = null;
@@ -73,7 +85,7 @@ public class PractitionerController(IPractitionerService practitionerService) : 
         };
     }
 
-    [HttpDelete]
+    [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         var deleteStatus = await practitionerService.DeleteAsync(id, ct);

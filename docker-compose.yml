@@ -2,7 +2,7 @@ services:
   practitioner-api:
     build:
       context: .
-      dockerfile: dockerfile
+      dockerfile: Dockerfile
     container_name: practitioner-api
     ports:
       - "5000:8080"
@@ -12,6 +12,7 @@ services:
       ConnectionStrings__Redis: "practitioner-redis:6379"
       Kafka__BootstrapServers: "practitioner-kafka:29092"
       Kafka__Topic: "practitioners-import"
+      Kafka__DlqTopic: "practitioners-import-dlq"
       Kafka__GroupId: "practitioner-service-group"
     depends_on:
       practitioner-db:
@@ -67,16 +68,6 @@ services:
     container_name: practitioner-redis
     ports:
       - "6379:6379"
-  # pgadmin:
-  #   image: dpage/pgadmin4
-  #   container_name: pgadmin
-  #   environment:
-  #     PGADMIN_DEFAULT_EMAIL: admin@admin.com
-  #     PGADMIN_DEFAULT_PASSWORD: admin
-  #   ports:
-  #     - "5050:80"
-  #   depends_on:
-  #     - practitioner-db
 
 volumes:
   practitioner-db-data:

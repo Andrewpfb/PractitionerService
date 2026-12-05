@@ -29,7 +29,7 @@ public static class DbSeeder
         .RuleFor(p => p.IsActive, f => f.Random.Bool(0.85F))
         .RuleFor(p => p.CreatedAt, f => DateTime.UtcNow);
 
-        var practitioners = fakeProducer.Generate(50);
+        var practitioners = fakeProducer.Generate(30);
 
         await context.Practitioners.AddRangeAsync(practitioners);
         await context.SaveChangesAsync();

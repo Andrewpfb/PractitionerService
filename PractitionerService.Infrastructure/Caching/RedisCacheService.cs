@@ -16,16 +16,16 @@ public class RedisCacheService(IOptions<CacheSettings> _cacheOptions, IDistribut
             var json = await _distributedCache.GetStringAsync(key, ct);
             if (string.IsNullOrWhiteSpace(json))
             {
-                _logger.LogInformation("Cache MISS for key {CacheKey}", key);
+                _logger.LogInformation("Cache miss for key {CacheKey}", key);
                 return default;
             }
 
-            _logger.LogInformation("Cache HIT for key {CacheKey}", key);
+            _logger.LogInformation("Cache hit for key {CacheKey}", key);
             return JsonSerializer.Deserialize<T>(json);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to read key {CacheKey} from Redis. Falling back to DB.", key);
+            _logger.LogWarning(ex, "Failed to read key {CacheKey} from Redis.", key);
             return default;
         }
     }
